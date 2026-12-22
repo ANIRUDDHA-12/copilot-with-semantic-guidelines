@@ -11,6 +11,10 @@ export const chatRouter = express.Router()
 
 let embedderPipeline: any = null
 
+// Off until semantic_cache is scoped per user: rows are shared, so a cached answer
+// from one user's documents would be served to another user.
+const CACHE_ENABLED = process.env.SEMANTIC_CACHE_ENABLED === 'true'
+
 chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
      try {
             const userId = req.user?.user_id
@@ -29,6 +33,8 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
     // version: "v2" 
     // } 
     
+            let vectorString = ''
+            if(CACHE_ENABLED){
             if(!embedderPipeline){
                 console.log("Initializing extraction pipeline")
                 embedderPipeline = await pipeline('feature-extraction','Xenova/all-MiniLM-L6-v2')
@@ -36,7 +42,7 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
     
             console.log("Generating vector for semantic chunk")
             const output = await embedderPipeline(userMessage,{pooling:'mean',normalize:'true'})
-            const vectorString = `[${Array.from(output.data).join(',')}]`
+            vectorString = `[${Array.from(output.data).join(',')}]`
     
             const cacheResult = await dbPool.query(
                 `SELECT ai_response FROM semantic_cache 
@@ -56,6 +62,7 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
                 res.end()
 
                 return
+            }
             }
     
             console.log(`No available Cached Data,Routing to Langgraph`)
@@ -106,7 +113,7 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
             res.write("data:[DONE]\n\n")
            
     
-            if(fullAiResponse.length>0){
+            if(CACHE_ENABLED && fullAiResponse.length>0){
                 await dbPool.query(
                     `INSERT INTO semantic_cache (user_prompt, prompt_embedding, ai_response) 
                      VALUES ($1, $2, $3)`,
@@ -120,6 +127,7 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
             if(!res.headersSent){
                   return res.status(500).json({ error: "Internal Server Error" });
             }
+            res.write(`data: ${JSON.stringify({ error: "The answer was interrupted. Please try again." })}\n\n`)
             res.end()
         }
 })

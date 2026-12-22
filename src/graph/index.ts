@@ -7,16 +7,19 @@ import { GraphState } from "./state.js";
 import { SystemMessage } from "@langchain/core/messages";
 import { webSearchTool } from "../tools/webSearchTools.js";
 
-const tools =[postgresRetrieverTool,webSearchTool] as any[]
+// webSearchTool is null unless ENABLE_WEB_SEARCH=true: web queries leave the company.
+const tools = [postgresRetrieverTool, ...(webSearchTool ? [webSearchTool] : [])] as any[]
 
 const llm = new ChatGroq({
-    model:"llama-3.3-70b-versatile",
+    model:"openai/gpt-oss-120b",
     temperature:0
 }) 
 
-// const llmWithTools= llm.bindTools(tools,{
-//     parallel_tool_calls:false
-// })
+// Without this the model tries to search anyway and Groq rejects the request
+// ("Tool choice is none, but model called a tool").
+const llmWithTools = llm.bindTools(tools, {
+    parallel_tool_calls: false
+})
 
 const toolNode = new ToolNode(tools)
 
@@ -35,7 +38,7 @@ async function callModel(state: typeof GraphState.State) {
     const messagesWithSystem = [systemPrompt, ...state.messages]
     
     // Pass the message history straight to the model
-    const response = await llm.invoke(messagesWithSystem);
+    const response = await llmWithTools.invoke(messagesWithSystem);
     
     // Return the updated state
     return { messages: [response] };

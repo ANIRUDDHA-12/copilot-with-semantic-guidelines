@@ -58,18 +58,18 @@ export default function DocumentCard({ document, index }: DocumentCardProps) {
           {document.filename}
         </h4>
         <div className="text-xs text-text-muted">
-          {document.metadata.pageCount || 0} pages · {formatDate(document.created_at)}
+          {document.metadata.pageCount || 0} {document.metadata.pageCount === 1 ? 'page' : 'pages'} · {formatDate(document.created_at)}
         </div>
       </div>
 
-      <div className="shrink-0 flex items-center justify-end min-w-[70px]">
+      <div className="shrink-0 flex items-center justify-end">
         {!showDeleteConfirm ? (
           <button 
             onClick={(e) => {
               e.stopPropagation();
               setShowDeleteConfirm(true);
             }}
-            className="opacity-0 group-hover:opacity-100 transition-opacity text-text-muted hover:text-red-400 p-1"
+            className="md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-text-muted hover:text-red-400 p-1"
             title="Delete Document"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

@@ -26,7 +26,7 @@ export default function DashboardPage() {
   }
 
  return (
-    <div className="h-screen overflow-hidden flex flex-col bg-bg-primary text-text-primary selection:bg-accent selection:text-white">
+    <div className="h-dvh overflow-hidden flex flex-col bg-bg-primary text-text-primary selection:bg-accent selection:text-white">
       {/* Top Navbar */}
       <nav className="fixed top-0 w-full h-14 bg-bg-primary flex justify-between items-center px-4 md:px-8 z-50 border-b border-border-subtle">
         <div className="flex items-center gap-4">
@@ -54,7 +54,7 @@ export default function DashboardPage() {
           </span>
           <button 
             onClick={logout} // Assuming logout is defined in your file
-            className="text-xs text-text-muted hover:text-text-primary transition-colors hidden md:block"
+            className="text-xs text-text-muted hover:text-text-primary transition-colors"
           >
             Sign out
           </button>

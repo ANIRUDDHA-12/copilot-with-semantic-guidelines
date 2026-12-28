@@ -3,6 +3,7 @@ import {z} from 'zod'
 import { pipeline } from "@xenova/transformers"
 import { dbPool } from "../db/pool.js";
 import { type RunnableConfig } from "@langchain/core/runnables";
+import type { Source } from "../../lib/citations.js";
 // import { SystemMessage } from "@langchain/core/messages"
 
 let embedderPipeline:any=null
@@ -15,6 +16,8 @@ export const postgresRetrieverTool = tool(
             console.error("[TOOL] Missing userId in tool config!");
             return "An error occurred: User context lost."
         }
+        // Shared by every search in this request, so numbers stay unique across searches
+        const sources: Source[] = config.configurable?.sources ?? []
         console.log(`[TOOL]  AI chose to search the database for: "${query}"`)
 
         if(!embedderPipeline){
@@ -29,8 +32,11 @@ export const postgresRetrieverTool = tool(
             const vectorString = `[${Array.from(output.data).join(",")}]`
 
             const dbResult = await dbPool.query(
-                `SELECT title, content, score
-                 FROM match_documents_hybrid($1, $2::vector(384), 5,$3)`,
+                `SELECT m.id, m.content, d.id AS document_id, d.filename, kb.chunk_index
+                 FROM match_documents_hybrid($1, $2::vector(384), 5, $3) m
+                 JOIN knowledge_base kb ON kb.id = m.id
+                 JOIN documents d ON d.id = kb.document_id
+                 ORDER BY m.score DESC, m.id`,
                 [query, vectorString,userId]
             )
 
@@ -39,7 +45,15 @@ export const postgresRetrieverTool = tool(
             }
 
             const formattedDocs = dbResult.rows
-            .map((row)=>`Source: ${row.filename}\nContent:\n${row.content}\n---`)
+            .map((row)=>{
+                const passage = (row.chunk_index ?? 0) + 1
+                let source = sources.find(s => s.documentId === row.document_id && s.passage === passage)
+                if(!source){
+                    source = { n: sources.length + 1, documentId: row.document_id, filename: row.filename, passage, content: row.content }
+                    sources.push(source)
+                }
+                return `[${source.n}] Document: ${source.filename}\nContent:\n${source.content}\n---`
+            })
             .join(`\n\n`)
 
             console.log(`[TOOL]  Found ${dbResult.rows.length} relevant PDF chunks.`)

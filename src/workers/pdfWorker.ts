@@ -31,7 +31,8 @@ export const pdfQueue = new Queue('pdf-processing-queue',{
         try{
             const fileBuffer = await fs.readFile(filePath)
 
-            const result = await pdf(fileBuffer)
+            // The parser's old pdf.js fails with "bad XRef entry" on a Node Buffer; a plain Uint8Array works
+            const result = await pdf(new Uint8Array(fileBuffer) as any)
             const rawText = result.text.replace(/\x00/g, '').trim()
 
             const pdfInfo = result.info || {};

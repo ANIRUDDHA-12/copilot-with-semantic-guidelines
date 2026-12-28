@@ -11,7 +11,8 @@ export function useSSEStream() {
       setIsStreaming, 
       appendToken, 
       commitStreamingMessage,
-      setIsCurrentStreamCached
+      setIsCurrentStreamCached,
+      setStreamingSources
     } = useChatStore.getState();
 
     try {
@@ -38,7 +39,9 @@ export function useSSEStream() {
       }
 
       if (!response.ok) {
-        setError(response.statusText);
+        // statusText is empty over HTTP/2, so read the message from the body
+        const errData = await response.json().catch(() => null);
+        setError(errData?.error || response.statusText || `Request failed (${response.status})`);
         setIsThinking(false);
         return;
       }
@@ -79,6 +82,14 @@ export function useSSEStream() {
                   setIsCurrentStreamCached(true);
                 }
 
+                if (parsed.error) {
+                  setError(parsed.error);
+                }
+
+                if (Array.isArray(parsed.sources)) {
+                  setStreamingSources(parsed.sources);
+                }
+
                 if (parsed.token) {
                   const currentState = useChatStore.getState();
                   if (currentState.isThinking) {
@@ -98,6 +109,12 @@ export function useSSEStream() {
       // Safety net if stream ended but no [DONE] was processed
       if (useChatStore.getState().isStreaming) {
         commitStreamingMessage();
+      }
+
+      // Stream ended without any text: unlock the input instead of "thinking" forever
+      if (useChatStore.getState().isThinking) {
+        setIsThinking(false);
+        if (!useChatStore.getState().error) setError('No answer was returned. Please try again.');
       }
 
     } catch (error: any) {

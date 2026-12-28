@@ -1,5 +1,6 @@
 // Phase 1 — Foundation (Refactored Phase 4)
 import { create } from 'zustand';
+import type { Source } from '@/lib/citations';
 // const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'
 
 export interface ChatMessage {
@@ -7,6 +8,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   isCached?: boolean;
+  sources?: Source[];
 }
 
 export interface RateLimitState {
@@ -17,6 +19,7 @@ export interface RateLimitState {
 interface ChatState {
   messages: ChatMessage[];
   streamingMessage: string;
+  streamingSources: Source[];
   isStreaming: boolean;
   isThinking: boolean;
   isCurrentStreamCached: boolean;
@@ -30,6 +33,7 @@ interface ChatState {
   setIsThinking: (bool: boolean) => void;
   setIsStreaming: (bool: boolean) => void;
   setIsCurrentStreamCached: (bool: boolean) => void;
+  setStreamingSources: (sources: Source[]) => void;
   setError: (msg: string | null) => void;
   clearError: () => void;
 
@@ -41,6 +45,7 @@ interface ChatState {
 export const useChatStore = create<ChatState>((set, get) => ({
   messages: [],
   streamingMessage: '',
+  streamingSources: [],
   isStreaming: false,
   isThinking: false,
   isCurrentStreamCached: false,
@@ -53,7 +58,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   commitStreamingMessage: () => {
-    const { streamingMessage, isCurrentStreamCached } = get();
+    const { streamingMessage, streamingSources, isCurrentStreamCached } = get();
     if (streamingMessage) {
       set((state) => ({
         messages: [
@@ -62,10 +67,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
             id: crypto.randomUUID(), 
             role: 'assistant', 
             content: streamingMessage,
-            isCached: isCurrentStreamCached 
+            isCached: isCurrentStreamCached,
+            sources: streamingSources
           }
         ],
         streamingMessage: '',
+        streamingSources: [],
         isStreaming: false,
         isCurrentStreamCached: false
       }));
@@ -77,6 +84,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   setIsStreaming: (bool: boolean) => set({ isStreaming: bool }),
 
   setIsCurrentStreamCached: (bool: boolean) => set({ isCurrentStreamCached: bool }),
+
+  setStreamingSources: (sources: Source[]) => set({ streamingSources: sources }),
 
   setError: (msg: string | null) => set({ error: msg }),
 
@@ -90,6 +99,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         { id: crypto.randomUUID(), role: 'user', content: text }
       ],
       isThinking: true,
+      streamingSources: [],
       isStreaming: false,
       error: null
     }));
@@ -114,6 +124,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       threadId: crypto.randomUUID(),
       messages: [],
       streamingMessage: '',
+      streamingSources: [],
       isStreaming: false,
       isThinking: false,
       isCurrentStreamCached: false,

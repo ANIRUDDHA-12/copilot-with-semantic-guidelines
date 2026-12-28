@@ -6,10 +6,15 @@ import { graph } from '../../graph/index.js';
 import { authenticateToken } from '../auth.js';
 import { bucketRateLimiter } from '../rateLimiter.js';
 import { pipeline } from "@xenova/transformers"
+import { citedSources, type Source } from '../../../lib/citations.js'
 
 export const chatRouter = express.Router()
 
 let embedderPipeline: any = null
+
+// Off until semantic_cache is scoped per user: rows are shared, so a cached answer
+// from one user's documents would be served to another user.
+const CACHE_ENABLED = process.env.SEMANTIC_CACHE_ENABLED === 'true'
 
 chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
      try {
@@ -29,6 +34,8 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
     // version: "v2" 
     // } 
     
+            let vectorString = ''
+            if(CACHE_ENABLED){
             if(!embedderPipeline){
                 console.log("Initializing extraction pipeline")
                 embedderPipeline = await pipeline('feature-extraction','Xenova/all-MiniLM-L6-v2')
@@ -36,7 +43,7 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
     
             console.log("Generating vector for semantic chunk")
             const output = await embedderPipeline(userMessage,{pooling:'mean',normalize:'true'})
-            const vectorString = `[${Array.from(output.data).join(',')}]`
+            vectorString = `[${Array.from(output.data).join(',')}]`
     
             const cacheResult = await dbPool.query(
                 `SELECT ai_response FROM semantic_cache 
@@ -57,6 +64,7 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
 
                 return
             }
+            }
     
             console.log(`No available Cached Data,Routing to Langgraph`)
     
@@ -65,9 +73,13 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
                 user_id:userId
             }
     
+            // The search tool adds each passage it returns to this list
+            const sources: Source[] = []
+
             const eventStream = graph.streamEvents(initialState,{
                 configurable: { thread_id: threadId,
-                    user_id:userId
+                    user_id:userId,
+                    sources
                  },
             version: "v2"
             })
@@ -103,10 +115,14 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
                     }
                 }
             }
+            const cited = citedSources(fullAiResponse, sources)
+            if(cited.length>0){
+                res.write(`data: ${JSON.stringify({ sources: cited })}\n\n`)
+            }
             res.write("data:[DONE]\n\n")
            
     
-            if(fullAiResponse.length>0){
+            if(CACHE_ENABLED && fullAiResponse.length>0){
                 await dbPool.query(
                     `INSERT INTO semantic_cache (user_prompt, prompt_embedding, ai_response) 
                      VALUES ($1, $2, $3)`,
@@ -120,6 +136,7 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
             if(!res.headersSent){
                   return res.status(500).json({ error: "Internal Server Error" });
             }
+            res.write(`data: ${JSON.stringify({ error: "The answer was interrupted. Please try again." })}\n\n`)
             res.end()
         }
 })

@@ -53,6 +53,7 @@ export default function ChatPanel() {
                 role={msg.role} 
                 content={msg.content} 
                 isCached={msg.isCached}
+                sources={msg.sources}
               />
             ))}
             

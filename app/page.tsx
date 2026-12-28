@@ -168,7 +168,7 @@ export default function LandingPage() {
       {/* Footer */}
       <footer className="w-full py-8 flex justify-center items-center px-8 text-center">
         <div className="text-[11px] text-text-muted">
-          Powered by LLaMA 3.1 · Hybrid semantic search · Streaming responses
+          Hybrid search · Answers with sources · Streaming responses
         </div>
       </footer>
 

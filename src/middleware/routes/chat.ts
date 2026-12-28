@@ -6,6 +6,7 @@ import { graph } from '../../graph/index.js';
 import { authenticateToken } from '../auth.js';
 import { bucketRateLimiter } from '../rateLimiter.js';
 import { pipeline } from "@xenova/transformers"
+import { citedSources, type Source } from '../../../lib/citations.js'
 
 export const chatRouter = express.Router()
 
@@ -72,9 +73,13 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
                 user_id:userId
             }
     
+            // The search tool adds each passage it returns to this list
+            const sources: Source[] = []
+
             const eventStream = graph.streamEvents(initialState,{
                 configurable: { thread_id: threadId,
-                    user_id:userId
+                    user_id:userId,
+                    sources
                  },
             version: "v2"
             })
@@ -109,6 +114,10 @@ chatRouter.post('/',authenticateToken,bucketRateLimiter,async(req,res)=>{
                         res.write(`data: ${JSON.stringify({ token: text })}\n\n`);
                     }
                 }
+            }
+            const cited = citedSources(fullAiResponse, sources)
+            if(cited.length>0){
+                res.write(`data: ${JSON.stringify({ sources: cited })}\n\n`)
             }
             res.write("data:[DONE]\n\n")
            

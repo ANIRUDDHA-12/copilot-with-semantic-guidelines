@@ -11,7 +11,8 @@ export function useSSEStream() {
       setIsStreaming, 
       appendToken, 
       commitStreamingMessage,
-      setIsCurrentStreamCached
+      setIsCurrentStreamCached,
+      setStreamingSources
     } = useChatStore.getState();
 
     try {
@@ -83,6 +84,10 @@ export function useSSEStream() {
 
                 if (parsed.error) {
                   setError(parsed.error);
+                }
+
+                if (Array.isArray(parsed.sources)) {
+                  setStreamingSources(parsed.sources);
                 }
 
                 if (parsed.token) {

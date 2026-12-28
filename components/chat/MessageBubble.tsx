@@ -1,22 +1,42 @@
 // Phase 4 — Chat panel
 'use client';
 
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { fadeUpVariant } from '@/tailwind.config';
+import { linkCitations, type Source } from '@/lib/citations';
+import SourceList from './SourceList';
 
 interface MessageBubbleProps {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   isCached?: boolean | undefined;
+  sources?: Source[] | undefined;
 }
 
-export default function MessageBubble({ role, content, isCached }: MessageBubbleProps) {
+export default function MessageBubble({ role, content, isCached, sources = [] }: MessageBubbleProps) {
+  const [openSource, setOpenSource] = useState<number | null>(null);
+  const toggleSource = (n: number) => setOpenSource((current) => (current === n ? null : n));
   const isUser = role === 'user';
 
   const markdownComponents = {
+    a: ({ href, children }: any) => {
+      const n = Number(/^#source-(\d+)$/.exec(href || '')?.[1]);
+      if (!n) return <a href={href} target="_blank" rel="noopener noreferrer" className="underline">{children}</a>;
+      return (
+        <button
+          type="button"
+          onClick={() => toggleSource(n)}
+          aria-label={`Show source ${n}`}
+          className="align-super text-[10px] font-medium text-accent border border-border-subtle rounded px-1 hover:bg-bg-panel"
+        >
+          {n}
+        </button>
+      );
+    },
     p: ({ children }: any) => <p className="text-text-secondary leading-relaxed mb-4 last:mb-0">{children}</p>,
     h1: ({ children }: any) => <h1 className="text-text-primary text-xl font-medium mt-6 mb-2">{children}</h1>,
     h2: ({ children }: any) => <h2 className="text-text-primary text-lg font-medium mt-5 mb-2">{children}</h2>,
@@ -76,9 +96,12 @@ export default function MessageBubble({ role, content, isCached }: MessageBubble
         </div>
         <div className="prose prose-sm max-w-none">
           <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-            {content}
+            {linkCitations(content, sources)}
           </ReactMarkdown>
         </div>
+        {sources.length > 0 && (
+          <SourceList sources={sources} openSource={openSource} onToggle={toggleSource} />
+        )}
       </div>
     </motion.div>
   );
